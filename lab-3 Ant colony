@@ -1,0 +1,180 @@
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+#include <time.h>
+
+#define N 5
+#define ANTS 10
+#define ITERATIONS 100
+
+#define ALPHA 1.0
+#define BETA 5.0
+#define RHO 0.5
+#define Q 100.0
+
+int distance[N][N] = {
+    {0,  2,  9, 10,  7},
+    {2,  0,  6,  4,  3},
+    {9,  6,  0,  8,  5},
+    {10, 4,  8,  0,  6},
+    {7,  3,  5,  6,  0}
+};
+
+double pheromone[N][N];
+
+int tours[ANTS][N];
+double tourLength[ANTS];
+
+int visited[N];
+
+void initializePheromone()
+{
+    for (int i = 0; i < N; i++)
+        for (int j = 0; j < N; j++)
+            pheromone[i][j] = 1.0;
+}
+
+int selectNextCity(int current)
+{
+    double probability[N];
+    double total = 0.0;
+
+    for (int i = 0; i < N; i++)
+    {
+        probability[i] = 0.0;
+
+        if (!visited[i])
+        {
+            double eta = 1.0 / distance[current][i];
+
+            probability[i] =
+                pow(pheromone[current][i], ALPHA) *
+                pow(eta, BETA);
+
+            total += probability[i];
+        }
+    }
+
+    double randomValue =
+        ((double)rand() / RAND_MAX) * total;
+
+    double cumulative = 0.0;
+
+    for (int i = 0; i < N; i++)
+    {
+        cumulative += probability[i];
+
+        if (!visited[i] && randomValue <= cumulative)
+            return i;
+    }
+
+    for (int i = 0; i < N; i++)
+        if (!visited[i])
+            return i;
+
+    return -1;
+}
+
+void constructTour(int ant)
+{
+    for (int i = 0; i < N; i++)
+        visited[i] = 0;
+
+    int current = rand() % N;
+
+    tours[ant][0] = current;
+    visited[current] = 1;
+
+    double length = 0;
+
+    for (int i = 1; i < N; i++)
+    {
+        int next = selectNextCity(current);
+
+        tours[ant][i] = next;
+        visited[next] = 1;
+
+        length += distance[current][next];
+
+        current = next;
+    }
+
+
+    length += distance[current][tours[ant][0]];
+
+    tourLength[ant] = length;
+}
+
+void updatePheromone()
+{
+    
+    for (int i = 0; i < N; i++)
+    {
+        for (int j = 0; j < N; j++)
+        {
+            pheromone[i][j] *= (1.0 - RHO);
+        }
+    }
+
+    
+    for (int ant = 0; ant < ANTS; ant++)
+    {
+        double deposit = Q / tourLength[ant];
+
+        for (int i = 0; i < N - 1; i++)
+        {
+            int a = tours[ant][i];
+            int b = tours[ant][i + 1];
+
+            pheromone[a][b] += deposit;
+            pheromone[b][a] += deposit;
+        }
+
+       
+        int a = tours[ant][N - 1];
+        int b = tours[ant][0];
+
+        pheromone[a][b] += deposit;
+        pheromone[b][a] += deposit;
+    }
+}
+
+int main()
+{
+    srand(time(NULL));
+
+    initializePheromone();
+
+    double bestLength = 999999;
+    int bestTour[N];
+
+    for (int iter = 0; iter < ITERATIONS; iter++)
+    {
+        for (int ant = 0; ant < ANTS; ant++)
+        {
+            constructTour(ant);
+
+            if (tourLength[ant] < bestLength)
+            {
+                bestLength = tourLength[ant];
+
+                for (int i = 0; i < N; i++)
+                    bestTour[i] = tours[ant][i];
+            }
+        }
+
+        updatePheromone();
+    }
+
+    printf("\nBest Tour: ");
+
+    for (int i = 0; i < N; i++)
+        printf("%d -> ", bestTour[i] + 1);
+
+    printf("%d\n", bestTour[0] + 1);
+
+    printf("Minimum Distance: %.2f\n", bestLength);
+
+    return 0;
+}
