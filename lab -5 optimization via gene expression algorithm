@@ -1,0 +1,261 @@
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+#include <time.h>
+#include <string.h>
+
+#define DATA 12
+#define POP 30
+#define GEN 100
+#define CHROM 15
+
+
+double price[DATA] = {
+    100, 105, 103, 108,
+    112, 110, 115, 118,
+    120, 117, 123, 128
+};
+
+
+char symbols[] = {'+', '-', '*', '/', 'a', 'b', 'c'};
+
+typedef struct
+{
+    char gene[CHROM];
+    double fitness;
+} Chromosome;
+
+Chromosome population[POP];
+
+
+char randomGene()
+{
+    return symbols[rand() % 7];
+}
+
+
+double evaluate(char gene[], double a,
+                double b, double c)
+{
+    double stack[CHROM];
+    int top = -1;
+
+
+    for (int i = CHROM - 1; i >= 0; i--)
+    {
+        char ch = gene[i];
+
+        if (ch == 'a')
+            stack[++top] = a;
+
+        else if (ch == 'b')
+            stack[++top] = b;
+
+        else if (ch == 'c')
+            stack[++top] = c;
+
+        else
+        {
+            if (top < 1)
+                return 0;
+
+            double x = stack[top--];
+            double y = stack[top--];
+
+            double result = 0;
+
+            switch (ch)
+            {
+                case '+':
+                    result = x + y;
+                    break;
+
+                case '-':
+                    result = x - y;
+                    break;
+
+                case '*':
+                    result = x * y;
+                    break;
+
+                case '/':
+                    result = (fabs(y) < 0.0001)
+                             ? x : x / y;
+                    break;
+            }
+
+            stack[++top] = result;
+        }
+    }
+
+    return (top == 0) ? stack[0] : 0;
+}
+
+
+double calculateFitness(Chromosome ch)
+{
+    double error = 0;
+
+    for (int i = 3; i < DATA; i++)
+    {
+        double predicted = evaluate(
+            ch.gene,
+            price[i-1],
+            price[i-2],
+            price[i-3]
+        );
+
+        if (!isfinite(predicted))
+            return 999999;
+
+        error += fabs(price[i] - predicted);
+    }
+
+    return error / (DATA - 3);
+}
+
+
+void initialize()
+{
+    for (int i = 0; i < POP; i++)
+    {
+        for (int j = 0; j < CHROM; j++)
+            population[i].gene[j] = randomGene();
+
+        population[i].fitness =
+            calculateFitness(population[i]);
+    }
+}
+
+Chromosome selection()
+{
+    int x = rand() % POP;
+    int y = rand() % POP;
+
+    return population[x].fitness <
+           population[y].fitness
+           ? population[x] : population[y];
+}
+
+Chromosome crossover(Chromosome p1,
+                     Chromosome p2)
+{
+    Chromosome child;
+
+    int point = rand() % CHROM;
+
+    for (int i = 0; i < CHROM; i++)
+    {
+        if (i < point)
+            child.gene[i] = p1.gene[i];
+        else
+            child.gene[i] = p2.gene[i];
+    }
+
+    child.fitness = 999999;
+
+    return child;
+}
+
+
+void mutation(Chromosome *ch)
+{
+    for (int i = 0; i < CHROM; i++)
+    {
+        if (rand() % 100 < 5)
+            ch->gene[i] = randomGene();
+    }
+}
+
+Chromosome GEP()
+{
+    Chromosome newPopulation[POP];
+
+    initialize();
+
+    Chromosome best = population[0];
+
+    for (int generation = 0;
+         generation < GEN;
+         generation++)
+    {
+        for (int i = 0; i < POP; i++)
+        {
+            Chromosome p1 = selection();
+            Chromosome p2 = selection();
+
+            Chromosome child = crossover(p1, p2);
+
+            mutation(&child);
+
+            child.fitness =
+                calculateFitness(child);
+
+            newPopulation[i] = child;
+        }
+
+
+        for (int i = 0; i < POP; i++)
+            population[i] = newPopulation[i];
+
+        for (int i = 0; i < POP; i++)
+        {
+            if (population[i].fitness <
+                best.fitness)
+            {
+                best = population[i];
+            }
+        }
+    }
+
+    return best;
+}
+
+
+void forecast(Chromosome best)
+{
+    double nextPrice = evaluate(
+        best.gene,
+        price[DATA-1],
+        price[DATA-2],
+        price[DATA-3]
+    );
+
+    printf("\nBest GEP Expression:\n");
+
+    for (int i = 0; i < CHROM; i++)
+        printf("%c ", best.gene[i]);
+
+    printf("\n\nMinimum Forecasting Error: %.4f\n",
+           best.fitness);
+
+    printf("\nLast Stock Price: %.2f\n",
+           price[DATA-1]);
+
+    printf("Predicted Stock Price: %.2f\n",
+           nextPrice);
+
+    if (nextPrice > price[DATA-1])
+        printf("Market Trend: UPWARD\n");
+
+    else if (nextPrice < price[DATA-1])
+        printf("Market Trend: DOWNWARD\n");
+
+    else
+        printf("Market Trend: STABLE\n");
+}
+
+int main()
+{
+    srand(time(NULL));
+
+    printf("STOCK MARKET AND FINANCIAL FORECASTING\n");
+    printf("Using Gene Expression Programming\n");
+
+    Chromosome best = GEP();
+
+    forecast(best);
+
+    return 0;
+}
