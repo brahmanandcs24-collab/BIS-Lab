@@ -1,0 +1,284 @@
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+#include <time.h>
+
+#define WOLVES 20
+#define ITERATIONS 100
+#define MAX_PIXEL 256
+
+int width, height, maxVal;
+int image[1000][1000];
+int histogram[MAX_PIXEL];
+
+
+double randomValue()
+{
+    return (double)rand() / RAND_MAX;
+}
+
+
+int readPGM(char filename[])
+{
+    FILE *fp = fopen(filename, "r");
+
+    if (fp == NULL)
+    {
+        printf("Cannot open image file!\n");
+        return 0;
+    }
+
+    char format[10];
+
+    if (fscanf(fp, "%9s", format) != 1 ||
+        format[0] != 'P' || format[1] != '2')
+    {
+        printf("Only ASCII PGM (P2) supported.\n");
+        fclose(fp);
+        return 0;
+    }
+
+    if (fscanf(fp, "%d %d %d",
+               &width, &height, &maxVal) != 3 ||
+        width <= 0 || height <= 0 ||
+        width > 1000 || height > 1000 ||
+        maxVal <= 0 || maxVal > 255)
+    {
+        printf("Invalid image dimensions or format.\n");
+        fclose(fp);
+        return 0;
+    }
+
+    for (int i = 0; i < height; i++)
+    {
+        for (int j = 0; j < width; j++)
+        {
+            int pixel;
+
+            if (fscanf(fp, "%d", &pixel) != 1 ||
+                pixel < 0 || pixel > maxVal)
+            {
+                printf("Invalid pixel data.\n");
+                fclose(fp);
+                return 0;
+            }
+
+            image[i][j] =
+                (pixel * 255) / maxVal;
+        }
+    }
+
+    fclose(fp);
+    return 1;
+}
+
+
+void calculateHistogram()
+{
+    for (int i = 0; i < MAX_PIXEL; i++)
+        histogram[i] = 0;
+
+    for (int i = 0; i < height; i++)
+        for (int j = 0; j < width; j++)
+            histogram[image[i][j]]++;
+}
+
+
+double fitness(double threshold)
+{
+    int t = (int)threshold;
+
+    if (t < 0) t = 0;
+    if (t > 255) t = 255;
+
+    double w0 = 0, w1 = 0;
+    double sum0 = 0, sum1 = 0;
+
+    for (int i = 0; i <= t; i++)
+    {
+        w0 += histogram[i];
+        sum0 += i * histogram[i];
+    }
+
+    for (int i = t + 1; i < 256; i++)
+    {
+        w1 += histogram[i];
+        sum1 += i * histogram[i];
+    }
+
+    if (w0 == 0 || w1 == 0)
+        return 0;
+
+    double mean0 = sum0 / w0;
+    double mean1 = sum1 / w1;
+
+    double total = w0 + w1;
+
+    double variance =
+        (w0 / total) * (w1 / total) *
+        pow(mean0 - mean1, 2);
+
+    return variance;
+}
+
+
+double GWO()
+{
+    double wolf[WOLVES];
+
+    double alpha = 0;
+    double beta = 0;
+    double delta = 0;
+
+    double alphaFit = -1;
+    double betaFit = -1;
+    double deltaFit = -1;
+
+   
+    for (int i = 0; i < WOLVES; i++)
+        wolf[i] = randomValue() * 255;
+
+    
+    for (int iter = 0; iter < ITERATIONS; iter++)
+    {
+        alphaFit = betaFit = deltaFit = -1;
+
+       s
+        for (int i = 0; i < WOLVES; i++)
+        {
+            double f = fitness(wolf[i]);
+
+            if (f > alphaFit)
+            {
+                deltaFit = betaFit;
+                delta = beta;
+
+                betaFit = alphaFit;
+                beta = alpha;
+
+                alphaFit = f;
+                alpha = wolf[i];
+            }
+            else if (f > betaFit)
+            {
+                deltaFit = betaFit;
+                delta = beta;
+
+                betaFit = f;
+                beta = wolf[i];
+            }
+            else if (f > deltaFit)
+            {
+                deltaFit = f;
+                delta = wolf[i];
+            }
+        }
+
+        
+        double a = 2.0 -
+                   2.0 * iter / ITERATIONS;
+
+        
+        for (int i = 0; i < WOLVES; i++)
+        {
+            double X[3] = {alpha, beta, delta};
+
+            double newPosition = 0;
+
+            for (int k = 0; k < 3; k++)
+            {
+                double r1 = randomValue();
+                double r2 = randomValue();
+
+                double A = 2 * a * r1 - a;
+                double C = 2 * r2;
+
+                double D = fabs(C * X[k] - wolf[i]);
+
+                double position = X[k] - A * D;
+
+                newPosition += position;
+            }
+
+            wolf[i] = newPosition / 3.0;
+
+         
+            if (wolf[i] < 0)
+                wolf[i] = 0;
+
+            if (wolf[i] > 255)
+                wolf[i] = 255;
+        }
+    }
+
+    return alpha;
+}
+
+
+void segmentImage(int threshold)
+{
+    FILE *fp = fopen("segmented.pgm", "w");
+
+    if (fp == NULL)
+    {
+        printf("Cannot create output file!\n");
+        return;
+    }
+
+    fprintf(fp, "P2\n");
+    fprintf(fp, "%d %d\n", width, height);
+    fprintf(fp, "255\n");
+
+    for (int i = 0; i < height; i++)
+    {
+        for (int j = 0; j < width; j++)
+        {
+            int pixel = (image[i][j] > threshold)
+                        ? 255 : 0;
+
+            fprintf(fp, "%d ", pixel);
+        }
+
+        fprintf(fp, "\n");
+    }
+
+    fclose(fp);
+
+    printf("Segmented image saved as segmented.pgm\n");
+}
+
+int main()
+{
+    srand(time(NULL));
+
+    char filename[100];
+
+    printf("MEDICAL IMAGE SEGMENTATION\n");
+    printf("Using Grey Wolf Optimizer\n\n");
+
+    printf("Enter PGM image filename: ");
+    scanf("%99s", filename);
+
+    if (!readPGM(filename))
+        return 1;
+
+    calculateHistogram();
+
+    printf("\nImage loaded successfully!\n");
+    printf("Image Size: %d x %d\n", width, height);
+
+    double optimalThreshold = GWO();
+
+    int threshold = (int)(optimalThreshold + 0.5);
+
+    printf("\nOptimal Threshold: %d\n", threshold);
+
+    printf("Applying image segmentation...\n");
+
+    segmentImage(threshold);
+
+    printf("\nSegmentation completed successfully!\n");
+
+    return 0;
+}
